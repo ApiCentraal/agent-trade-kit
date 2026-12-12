@@ -11,6 +11,136 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-11-25
+
+### Added
+
+- **Smart Portfolio operation tools** (`bot.smartportfolio`: 8 → 12 MCP tools, write tools 4 → 8) with matching CLI subcommands: `smart_portfolio_manual_pause` / `okx bot smart-portfolio manual-pause`, `smart_portfolio_manual_resume` / `manual-resume`, `smart_portfolio_add_investment` / `add-investment`, `smart_portfolio_edit_portfolio` / `edit-portfolio` (`POST /api/v5/tradingBot/smart-portfolio/{manual-pause,manual-resume,add-investment,edit-portfolio}`). A successful response is `code=0` with empty `data` and means the request was **accepted** — not that the new state is in effect, that funds have arrived, or that any trade was filled. The tools are never retried on network errors (a top-up/edit is not idempotent) and use the module's client-side default rate limit, which is not a verified server-side quota.
+  - `tradeQuoteCcy` (add-investment / edit-portfolio) is optional: the MCP/CLI layer trims it, keeps its case, and omits it when blank so the backend uses the bot's own settlement currency (the required backend change is assumed deployed). `edit-portfolio` without a positive `addInvest` sends neither `addInvest` nor `tradeQuoteCcy`.
+- CLI: `bot recurring` and `bot smart-portfolio` validate options per full action (`packages/cli/src/command-options.ts`).
+- `okx-cex-bot` skill: Smart Portfolio operations — resolve the strategy first, no investment recommendations (coins, full weights and amounts come from the user; nothing is split evenly, rescaled or normalised), trading-account available-balance pre-check for top-ups (insufficient balance is a stated risk, never an automatic transfer), one confirmation summary per write, "accepted ≠ in effect ≠ arrived ≠ filled" wording, backend error-code explanations (incl. `51320`) and a no-blind-retry rule.
+
+### Changed
+
+- **Behavior change (CLI)**: `okx bot recurring <action>` and `okx bot smart-portfolio <action>` now reject options the action does not read (`Unknown option '--x'`, exit code 1, no request sent) instead of silently accepting and ignoring them — e.g. `bot recurring pause --amt 10`, `bot smart-portfolio manual-pause --addInvest 1`, `bot recurring create --amount 5` (`create` reads `--amt`). Global options (`--profile --demo --live --site --json --env --verbose --help`), `--flag=value`, `--no-demo` and negative values (`--timeZone -5`) keep working; `--aiBuilderCode` stays limited to the `create` actions; no aliases were added. All other commands keep the shared option table (this is a scoped fix, not a CLI-wide one).
+- **Behavior change (validation)**: `portfolioList` weights must now be positive exact decimals that sum to **exactly** 1; the former `0.0001` floating-point tolerance is removed, so requests the backend would reject now fail locally with a different error source. Null / non-object `portfolioList` items raise a `ValidationError` instead of a `TypeError`. Weights are never rescaled.
+- Smart Portfolio descriptions: the details tool names the real field `investmentCcy` (not `investCcy`); `tradeQuoteCcy` (debit currency) is separated from `investmentCcy` (valuation currency); `instant_rebalance` / `triggered` no longer reads as "executed" or "already balanced".
+- `docs/designs/smart-portfolio.md` and `context-kg`: details path is `/orders-algo-details` (was `/order-algo`).
+
+### Fixed
+
+- **`deltaRatio` precision** (`smart_portfolio_create_order`, `smart_portfolio_amend_rebalance`, CLI): the two-decimal truncation now works on the exact decimal text instead of `Math.floor(Number(x) * 100) / 100`, so legal values are no longer shaved down (`0.29` → previously `0.28`, now `0.29`; `0.58`, `0.57` likewise). Scientific notation (`5e-2`) and surrounding whitespace are accepted, hex / `Infinity` / `NaN` are rejected, and pathological inputs (huge exponents, thousands of digits) fail fast without large allocations.
+- CLI `bot smart-portfolio instant-rebalance` no longer explains `triggered: false` as "portfolio may already be balanced".
+
+- Synced all skill-pack `metadata.version` fields and pinned `@okx_ai/okx-trade-cli` versions to `1.5.2` for the stable release.
+
+## [1.5.2-beta.1] - 2026-11-17
+
+Beta release: Skill `metadata.version` and pinned CLI install versions remain at `1.5.1` per the stable-release-only policy.
+
+### Added
+
+- **Smart Portfolio operation tools** (`bot.smartportfolio`: 8 → 12 MCP tools, write tools 4 → 8) with matching CLI subcommands: `smart_portfolio_manual_pause` / `okx bot smart-portfolio manual-pause`, `smart_portfolio_manual_resume` / `manual-resume`, `smart_portfolio_add_investment` / `add-investment`, `smart_portfolio_edit_portfolio` / `edit-portfolio` (`POST /api/v5/tradingBot/smart-portfolio/{manual-pause,manual-resume,add-investment,edit-portfolio}`). A successful response is `code=0` with empty `data` and means the request was **accepted** — not that the new state is in effect, that funds have arrived, or that any trade was filled. The tools are never retried on network errors (a top-up/edit is not idempotent) and use the module's client-side default rate limit, which is not a verified server-side quota.
+  - `tradeQuoteCcy` (add-investment / edit-portfolio) is optional: the MCP/CLI layer trims it, keeps its case, and omits it when blank so the backend uses the bot's own settlement currency (the required backend change is assumed deployed). `edit-portfolio` without a positive `addInvest` sends neither `addInvest` nor `tradeQuoteCcy`.
+- CLI: `bot recurring` and `bot smart-portfolio` validate options per full action (`packages/cli/src/command-options.ts`).
+- `okx-cex-bot` skill: Smart Portfolio operations — resolve the strategy first, no investment recommendations (coins, full weights and amounts come from the user; nothing is split evenly, rescaled or normalised), trading-account available-balance pre-check for top-ups (insufficient balance is a stated risk, never an automatic transfer), one confirmation summary per write, "accepted ≠ in effect ≠ arrived ≠ filled" wording, backend error-code explanations (incl. `51320`) and a no-blind-retry rule.
+
+### Changed
+
+- **Behavior change (CLI)**: `okx bot recurring <action>` and `okx bot smart-portfolio <action>` now reject options the action does not read (`Unknown option '--x'`, exit code 1, no request sent) instead of silently accepting and ignoring them — e.g. `bot recurring pause --amt 10`, `bot smart-portfolio manual-pause --addInvest 1`, `bot recurring create --amount 5` (`create` reads `--amt`). Global options (`--profile --demo --live --site --json --env --verbose --help`), `--flag=value`, `--no-demo` and negative values (`--timeZone -5`) keep working; `--aiBuilderCode` stays limited to the `create` actions; no aliases were added. All other commands keep the shared option table (this is a scoped fix, not a CLI-wide one).
+- **Behavior change (validation)**: `portfolioList` weights must now be positive exact decimals that sum to **exactly** 1; the former `0.0001` floating-point tolerance is removed, so requests the backend would reject now fail locally with a different error source. Null / non-object `portfolioList` items raise a `ValidationError` instead of a `TypeError`. Weights are never rescaled.
+- Smart Portfolio descriptions: the details tool names the real field `investmentCcy` (not `investCcy`); `tradeQuoteCcy` (debit currency) is separated from `investmentCcy` (valuation currency); `instant_rebalance` / `triggered` no longer reads as "executed" or "already balanced".
+- `docs/designs/smart-portfolio.md` and `context-kg`: details path is `/orders-algo-details` (was `/order-algo`).
+
+### Fixed
+
+- **`deltaRatio` precision** (`smart_portfolio_create_order`, `smart_portfolio_amend_rebalance`, CLI): the two-decimal truncation now works on the exact decimal text instead of `Math.floor(Number(x) * 100) / 100`, so legal values are no longer shaved down (`0.29` → previously `0.28`, now `0.29`; `0.58`, `0.57` likewise). Scientific notation (`5e-2`) and surrounding whitespace are accepted, hex / `Infinity` / `NaN` are rejected, and pathological inputs (huge exponents, thousands of digits) fail fast without large allocations.
+- CLI `bot smart-portfolio instant-rebalance` no longer explains `triggered: false` as "portfolio may already be balanced".
+
+## [1.5.1] - 2026-11-13
+
+### Added
+
+- **Recurring Buy CLI commands** (`okx bot recurring <sub>`, CLI-only — **no MCP tools**): `create`, `orders [--history]`, `details`, `sub-orders`, `pause`, `restart`, `stop`, `amend-name`, `amend-price-range`, `amend-amount`, `amend-time`, `add-investment`, backed by 12 core `recurring_*` tool specs in the new CLI-only module `bot.recurring`. The module is deliberately not part of `MODULES`, so the MCP tool list (179 tools) and `--modules` are unchanged. `--tdMode` is required (no default and no per-account check in code; the skill guides the choice by `acctLv`: 1 → `cash`, 2 → ask the user to choose `cash` (spot) or `cross` (real leverage), 3 and 4 → `cross` only); `--aiBuilderCode` is accepted on `create`.
+- `CLI_ONLY_MODULE_IDS` / `CliOnlyModuleId` exports in `@agent-tradekit/core`; `ToolSpec.module` may now be a CLI-only module.
+- CLI: a negative `--timeZone` (e.g. `--timeZone -5`) is now parsed correctly.
+- `okx-cex-bot` skill: Recurring Buy command index, write-confirmation checklist (including pause / restart), post-write verification for `add-investment`, a "never retry a failed write on your own; the user decides" rule, DCA vs Recurring Buy routing and `references/recurring-commands.md`.
+
+- **`market_get_trades` / `okx market trades` pagination**: new `history` switch (`--history`) pages through public trades of the last 3 months via `/api/v5/market/history-trades` (max 100 per page), with `type` (`1` tradeId / `2` timestamp), `after` and `before`. No new MCP tool (still 179). Without `history`, behavior is unchanged (latest trades, default 20, max 500).
+- **UTC+0 candle bars**: `market_get_candles` (and `okx market candles --bar`) accepts `6Hutc`, `12Hutc`, `1Dutc`, `2Dutc`, `3Dutc`, `1Wutc`, `1Mutc`, `3Mutc`.
+- **`market_get_indicator` params contract** (CLI and MCP, 39 indicators + the `boll` alias): omit `params` to use the indicator default (the result reports `appliedParams` / `paramsSource`, the CLI prints `params: … (default)`); if `params` is given it must be complete — fixed-length indicators need exactly the full set (`macd` 3, `kdj` 3, `bb` 2, `supertrend` 2 as `[factor, atrPeriod]`, `stoch-rsi` 4, …), `ma`/`ema`/`rsi`/`wr`/`wma`/`dema`/`tema`/`zlema`/`hma`/`kama` take one or more periods; values are integers (periods 2–365, `bb` multiplier and `supertrend` factor 1–9; `alphatrend` / `halftrend` take any int32 integer). The error carries the signature, default and an example. Other known indicators get no default and no count/range check (malformed values — non-numeric, `null`, overflow — are still rejected); unknown names are still rejected as before. The MCP tool description lists every default.
+- CLI: `--params -9,3,3` (leading negative value) is now parsed correctly.
+
+### Changed
+
+- **BREAKING**: `market_get_indicator` / `okx market indicator --params` is stricter. Non-numeric tokens (`[20]`, `12,,9`, `abc`) and a repeated `--params` flag fail instead of silently falling back to defaults; for the 39 indicators of the params contract an incomplete or surplus `params` (e.g. `macd` with 2 values) or an out-of-range value is rejected, and in table mode explicit `--params` that return no values on any timeframe now fail (exit code 1) instead of printing a hint (`--json` is unchanged). When a default was applied and nothing comes back, the hint now says there may not be enough candles. Omitting `params` now applies the indicator default for both CLI and MCP (MCP previously sent no `paramList`, so `ma`/`ema`/`wma`… returned empty). CLI defaults corrected to match the backend: `supertrend` `3,10` (was `10,3`, wrong order), `stoch-rsi` `14,14,3,3`, `keltner` `20,10,20`, `mvwap` `14,14`, `stoch` `14,3`, `aroon` `25`, `trix` `18`; `ma` `5,20,60`, `ema` `5,20`.
+- Library: the exported `DEFAULT_INDICATOR_PARAMS` / `getDefaultIndicatorParams` of `@agent-tradekit/core` keep their names but several values changed (see above, e.g. `ma` `[5,20,60]`, `ema` `[5,20]`, `supertrend` `[3,10]`); `params` that is not an array of numbers (a string, a bare number, `null`/`true` items) is now rejected instead of being ignored or coerced.
+- **BREAKING**: `market_get_trades` rejects `type`/`after`/`before` unless `history=true` (the recent-trades endpoint does not support pagination), and `limit` above 100 when `history=true`.
+- CLI help: `--params` is documented as comma-separated numbers (was `<json>`).
+
+- Synced all skill-pack `metadata.version` fields and pinned `@okx_ai/okx-trade-cli` versions to `1.5.1` for the stable release.
+
+## [1.5.1-beta.2] - 2026-11-10
+
+Beta release: Skill `metadata.version` and pinned CLI install versions remain at `1.5.0` per the stable-release-only policy.
+
+### Added
+
+- **`market_get_trades` / `okx market trades` pagination**: new `history` switch (`--history`) pages through public trades of the last 3 months via `/api/v5/market/history-trades` (max 100 per page), with `type` (`1` tradeId / `2` timestamp), `after` and `before`. No new MCP tool (still 179). Without `history`, behavior is unchanged (latest trades, default 20, max 500).
+- **UTC+0 candle bars**: `market_get_candles` (and `okx market candles --bar`) accepts `6Hutc`, `12Hutc`, `1Dutc`, `2Dutc`, `3Dutc`, `1Wutc`, `1Mutc`, `3Mutc`.
+- **`market_get_indicator` params contract** (CLI and MCP, 39 indicators + the `boll` alias): omit `params` to use the indicator default (the result reports `appliedParams` / `paramsSource`, the CLI prints `params: … (default)`); if `params` is given it must be complete — fixed-length indicators need exactly the full set (`macd` 3, `kdj` 3, `bb` 2, `supertrend` 2 as `[factor, atrPeriod]`, `stoch-rsi` 4, …), `ma`/`ema`/`rsi`/`wr`/`wma`/`dema`/`tema`/`zlema`/`hma`/`kama` take one or more periods; values are integers (periods 2–365, `bb` multiplier and `supertrend` factor 1–9; `alphatrend` / `halftrend` take any int32 integer). The error carries the signature, default and an example. Other known indicators get no default and no count/range check (malformed values — non-numeric, `null`, overflow — are still rejected); unknown names are still rejected as before. The MCP tool description lists every default.
+- CLI: `--params -9,3,3` (leading negative value) is now parsed correctly.
+
+### Changed
+
+- **BREAKING**: `market_get_indicator` / `okx market indicator --params` is stricter. Non-numeric tokens (`[20]`, `12,,9`, `abc`) and a repeated `--params` flag fail instead of silently falling back to defaults; for the 39 indicators of the params contract an incomplete or surplus `params` (e.g. `macd` with 2 values) or an out-of-range value is rejected, and in table mode explicit `--params` that return no values on any timeframe now fail (exit code 1) instead of printing a hint (`--json` is unchanged). When a default was applied and nothing comes back, the hint now says there may not be enough candles. Omitting `params` now applies the indicator default for both CLI and MCP (MCP previously sent no `paramList`, so `ma`/`ema`/`wma`… returned empty). CLI defaults corrected to match the backend: `supertrend` `3,10` (was `10,3`, wrong order), `stoch-rsi` `14,14,3,3`, `keltner` `20,10,20`, `mvwap` `14,14`, `stoch` `14,3`, `aroon` `25`, `trix` `18`; `ma` `5,20,60`, `ema` `5,20`.
+- Library: the exported `DEFAULT_INDICATOR_PARAMS` / `getDefaultIndicatorParams` of `@agent-tradekit/core` keep their names but several values changed (see above, e.g. `ma` `[5,20,60]`, `ema` `[5,20]`, `supertrend` `[3,10]`); `params` that is not an array of numbers (a string, a bare number, `null`/`true` items) is now rejected instead of being ignored or coerced.
+- **BREAKING**: `market_get_trades` rejects `type`/`after`/`before` unless `history=true` (the recent-trades endpoint does not support pagination), and `limit` above 100 when `history=true`.
+- CLI help: `--params` is documented as comma-separated numbers (was `<json>`).
+
+## [1.5.1-beta.1] - 2026-11-02
+
+Beta release: Skill `metadata.version` and pinned CLI install versions remain at `1.5.0` per the stable-release-only policy.
+
+### Added
+
+- **Recurring Buy CLI commands** (`okx bot recurring <sub>`, CLI-only — **no MCP tools**): `create`, `orders [--history]`, `details`, `sub-orders`, `pause`, `restart`, `stop`, `amend-name`, `amend-price-range`, `amend-amount`, `amend-time`, `add-investment`, backed by 12 core `recurring_*` tool specs in the new CLI-only module `bot.recurring`. The module is deliberately not part of `MODULES`, so the MCP tool list (179 tools) and `--modules` are unchanged. `--tdMode` is required (no default and no per-account check in code; the skill guides the choice by `acctLv`: 1 → `cash`, 2 → ask the user to choose `cash` (spot) or `cross` (real leverage), 3 and 4 → `cross` only); `--aiBuilderCode` is accepted on `create`.
+- `CLI_ONLY_MODULE_IDS` / `CliOnlyModuleId` exports in `@agent-tradekit/core`; `ToolSpec.module` may now be a CLI-only module.
+- CLI: a negative `--timeZone` (e.g. `--timeZone -5`) is now parsed correctly.
+- `okx-cex-bot` skill: Recurring Buy command index, write-confirmation checklist (including pause / restart), post-write verification for `add-investment`, a "never retry a failed write on your own; the user decides" rule, DCA vs Recurring Buy routing and `references/recurring-commands.md`.
+
+## [1.5.0] - 2026-10-28
+
+### Added
+
+- **`dca_get_positions` MCP tool and `okx bot dca positions` CLI command**: dedicated entry point for DCA bot position info (avgPx, upl, liqPx, sz, tpPx, slPx, fee). OKX has no separate DCA positions endpoint, so it calls the same `/api/v5/tradingBot/dca/position-details` as `dca_get_order_details` and returns the response as-is; use `dca_get_orders` for strategy-level info (state, pnl, config).
+
+### Changed
+
+- **`dca_get_order_details` is deprecated** (description-only): prefixed with `[DEPRECATED] Use dca_get_positions for position info instead.`. Behavior, parameters and `okx bot dca details` are unchanged.
+- Synced all skill-pack `metadata.version` fields and pinned `@okx_ai/okx-trade-cli` versions to `1.5.0` for the stable release.
+
+## [1.4.9] - 2026-10-19
+
+### Added
+
+- **`bot.smartportfolio` module** (8 MCP tools and matching CLI subcommands): complete Smart Portfolio lifecycle management — create, list active and historical orders, get details, stop, amend rebalance parameters, trigger an instant rebalance, browse recommended zones, and get zone backtest data. `deltaRatio` and `portfolioList` are validated and normalized. The module is not in `DEFAULT_MODULES`; load it through `bot.all` or `all`.
+- **DCA bot operational management tools**: add margin, reduce margin, and update take-profit for running DCA bots through matching MCP tools and CLI subcommands.
+- **Smart Portfolio CLI builder-code support**: `okx bot smart-portfolio create` accepts optional `--aiBuilderCode` and forwards it to `smart_portfolio_create_order`.
+
+### Fixed
+
+- Smart Portfolio order and detail output now uses `pnlRatio`; order output also includes `stgyName`, while the investment currency field remains `investmentCcy`.
+- Smart Portfolio CLI `amend-rebalance` now requires and forwards both `deltaRatio` and `interval`.
+- DCA margin adjustment rejects non-finite `amt` values; `dca_update_take_profit` no longer exposes the fixed `algoOrdType` parameter; `direction` is optional for `spot_dca` and still required for `contract_dca`.
+- DCA margin and copy-trading errors use one table-driven translation helper.
+
+### Changed
+
+- Smart Portfolio active and historical order queries share `smart_portfolio_get_orders`; the CLI uses `orders --history` for historical queries.
+- Restructured the `okx-cex-bot` skill by moving Grid Bot, DCA Bot, and workflow guidance into reference files without changing command behavior.
+- Synced all skill-pack `metadata.version` fields and pinned `@okx_ai/okx-trade-cli` versions to `1.4.9` for the stable release.
+
 ## [1.4.8] - 2026-09-23
 
 ### Fixed

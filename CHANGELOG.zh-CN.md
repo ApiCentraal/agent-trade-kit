@@ -11,6 +11,136 @@
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-11-25
+
+### 新增
+
+- **智能组合操作工具**（`bot.smartportfolio`：MCP 工具 8 → 12，写工具 4 → 8）及对应 CLI 子命令：`smart_portfolio_manual_pause` / `okx bot smart-portfolio manual-pause`、`smart_portfolio_manual_resume` / `manual-resume`、`smart_portfolio_add_investment` / `add-investment`、`smart_portfolio_edit_portfolio` / `edit-portfolio`（`POST /api/v5/tradingBot/smart-portfolio/{manual-pause,manual-resume,add-investment,edit-portfolio}`）。成功响应为 `code=0` 且 `data` 为空，仅表示请求**已受理**，不代表新状态已生效、资金已到账或交易已成交。这些工具不会因网络错误自动重试（追加/编辑非幂等），限流沿用模块的客户端默认值，该值并非经核实的服务端限频。
+  - `tradeQuoteCcy`（add-investment / edit-portfolio）为可选：MCP/CLI 层只做 trim、保留大小写，为空时省略，由后端使用机器人自身的结算币种（假定所需后端变更已部署）。`edit-portfolio` 未携带正数 `addInvest` 时，既不发送 `addInvest` 也不发送 `tradeQuoteCcy`。
+- CLI：`bot recurring` 与 `bot smart-portfolio` 按完整 action 校验选项（`packages/cli/src/command-options.ts`）。
+- `okx-cex-bot` Skill：智能组合操作——先确定策略、不做投资推荐（币种、全量权重和金额均由用户给出，不均分、不缩放、不归一化）、追加前查询交易账户可用余额（余额不足仅作风险提示，绝不自动划转）、每次写操作一次确认摘要、“受理 ≠ 生效 ≠ 到账 ≠ 成交”表述、后端错误码解释（含 `51320`）以及禁止盲目重试规则。
+
+### 变更
+
+- **行为变更（CLI）**：`okx bot recurring <action>` 与 `okx bot smart-portfolio <action>` 现在会拒绝该 action 不读取的选项（`Unknown option '--x'`，退出码 1，不发送请求），此前这些选项会被静默接受并忽略——例如 `bot recurring pause --amt 10`、`bot smart-portfolio manual-pause --addInvest 1`、`bot recurring create --amount 5`（`create` 读取的是 `--amt`）。全局选项（`--profile --demo --live --site --json --env --verbose --help`）、`--flag=value`、`--no-demo` 及负数值（`--timeZone -5`）保持可用；`--aiBuilderCode` 仍仅限 `create`；未新增任何别名。其他命令继续使用共享选项表（仅为局部治理，并非全局修复）。
+- **行为变更（校验）**：`portfolioList` 权重必须是正的精确十进制数且合计**恰好**为 1；原先 `0.0001` 的浮点容差已移除，后端本会拒绝的请求现在会在本地提前报错（错误来源变化）。`portfolioList` 中的 null / 非对象元素现在抛出 `ValidationError` 而非 `TypeError`。权重不会被自动缩放。
+- 智能组合描述修正：详情工具使用真实字段 `investmentCcy`（原写作 `investCcy`）；区分 `tradeQuoteCcy`（扣款币种）与 `investmentCcy`（计价币种）；`instant_rebalance` / `triggered` 不再被表述为“已执行”或“已平衡”。
+- `docs/designs/smart-portfolio.md` 与 `context-kg`：详情路径更正为 `/orders-algo-details`（原为 `/order-algo`）。
+
+### 修复
+
+- **`deltaRatio` 精度**（`smart_portfolio_create_order`、`smart_portfolio_amend_rebalance`、CLI）：两位小数截断改为基于精确十进制文本，不再使用 `Math.floor(Number(x) * 100) / 100`，合法值不会被误下调（`0.29` 此前变成 `0.28`，现保持 `0.29`；`0.58`、`0.57` 同理）。支持科学计数法（`5e-2`）与首尾空白，拒绝十六进制 / `Infinity` / `NaN`；超大指数、数千位等极端输入会快速失败，不会产生大量内存分配。
+- CLI `bot smart-portfolio instant-rebalance` 不再把 `triggered: false` 解释为“组合可能已平衡”。
+
+- 稳定版发布时，将所有 Skill 包的 `metadata.version` 及锁定的 `@okx_ai/okx-trade-cli` 版本同步至 `1.5.2`。
+
+## [1.5.2-beta.1] - 2026-11-17
+
+Beta 版本：按稳定版同步策略，所有 Skill 的 `metadata.version` 及锁定的 CLI 安装版本保持 `1.5.1`。
+
+### 新增
+
+- **智能组合操作工具**（`bot.smartportfolio`：MCP 工具 8 → 12，写工具 4 → 8）及对应 CLI 子命令：`smart_portfolio_manual_pause` / `okx bot smart-portfolio manual-pause`、`smart_portfolio_manual_resume` / `manual-resume`、`smart_portfolio_add_investment` / `add-investment`、`smart_portfolio_edit_portfolio` / `edit-portfolio`（`POST /api/v5/tradingBot/smart-portfolio/{manual-pause,manual-resume,add-investment,edit-portfolio}`）。成功响应为 `code=0` 且 `data` 为空，仅表示请求**已受理**，不代表新状态已生效、资金已到账或交易已成交。这些工具不会因网络错误自动重试（追加/编辑非幂等），限流沿用模块的客户端默认值，该值并非经核实的服务端限频。
+  - `tradeQuoteCcy`（add-investment / edit-portfolio）为可选：MCP/CLI 层只做 trim、保留大小写，为空时省略，由后端使用机器人自身的结算币种（假定所需后端变更已部署）。`edit-portfolio` 未携带正数 `addInvest` 时，既不发送 `addInvest` 也不发送 `tradeQuoteCcy`。
+- CLI：`bot recurring` 与 `bot smart-portfolio` 按完整 action 校验选项（`packages/cli/src/command-options.ts`）。
+- `okx-cex-bot` Skill：智能组合操作——先确定策略、不做投资推荐（币种、全量权重和金额均由用户给出，不均分、不缩放、不归一化）、追加前查询交易账户可用余额（余额不足仅作风险提示，绝不自动划转）、每次写操作一次确认摘要、“受理 ≠ 生效 ≠ 到账 ≠ 成交”表述、后端错误码解释（含 `51320`）以及禁止盲目重试规则。
+
+### 变更
+
+- **行为变更（CLI）**：`okx bot recurring <action>` 与 `okx bot smart-portfolio <action>` 现在会拒绝该 action 不读取的选项（`Unknown option '--x'`，退出码 1，不发送请求），此前这些选项会被静默接受并忽略——例如 `bot recurring pause --amt 10`、`bot smart-portfolio manual-pause --addInvest 1`、`bot recurring create --amount 5`（`create` 读取的是 `--amt`）。全局选项（`--profile --demo --live --site --json --env --verbose --help`）、`--flag=value`、`--no-demo` 及负数值（`--timeZone -5`）保持可用；`--aiBuilderCode` 仍仅限 `create`；未新增任何别名。其他命令继续使用共享选项表（仅为局部治理，并非全局修复）。
+- **行为变更（校验）**：`portfolioList` 权重必须是正的精确十进制数且合计**恰好**为 1；原先 `0.0001` 的浮点容差已移除，后端本会拒绝的请求现在会在本地提前报错（错误来源变化）。`portfolioList` 中的 null / 非对象元素现在抛出 `ValidationError` 而非 `TypeError`。权重不会被自动缩放。
+- 智能组合描述修正：详情工具使用真实字段 `investmentCcy`（原写作 `investCcy`）；区分 `tradeQuoteCcy`（扣款币种）与 `investmentCcy`（计价币种）；`instant_rebalance` / `triggered` 不再被表述为“已执行”或“已平衡”。
+- `docs/designs/smart-portfolio.md` 与 `context-kg`：详情路径更正为 `/orders-algo-details`（原为 `/order-algo`）。
+
+### 修复
+
+- **`deltaRatio` 精度**（`smart_portfolio_create_order`、`smart_portfolio_amend_rebalance`、CLI）：两位小数截断改为基于精确十进制文本，不再使用 `Math.floor(Number(x) * 100) / 100`，合法值不会被误下调（`0.29` 此前变成 `0.28`，现保持 `0.29`；`0.58`、`0.57` 同理）。支持科学计数法（`5e-2`）与首尾空白，拒绝十六进制 / `Infinity` / `NaN`；超大指数、数千位等极端输入会快速失败，不会产生大量内存分配。
+- CLI `bot smart-portfolio instant-rebalance` 不再把 `triggered: false` 解释为“组合可能已平衡”。
+
+## [1.5.1] - 2026-11-13
+
+### 新增
+
+- **Recurring Buy（定投）CLI 命令**（`okx bot recurring <sub>`，仅 CLI —— **不提供 MCP 工具**）：`create`、`orders [--history]`、`details`、`sub-orders`、`pause`、`restart`、`stop`、`amend-name`、`amend-price-range`、`amend-amount`、`amend-time`、`add-investment`，由新的仅 CLI 模块 `bot.recurring` 下 12 个 core `recurring_*` 工具规格支撑。该模块刻意不属于 `MODULES`，因此 MCP 工具列表（179 个）与 `--modules` 均不变。`--tdMode` 必填（代码中无默认值，也不按账户校验；skill 按 `acctLv` 引导：1 → `cash`；2 → 询问用户选 `cash`（现货）或 `cross`（真实杠杆）；3 和 4 → 仅 `cross`）；`create` 支持 `--aiBuilderCode`。
+- `@agent-tradekit/core` 新增导出 `CLI_ONLY_MODULE_IDS` / `CliOnlyModuleId`；`ToolSpec.module` 现可为仅 CLI 模块。
+- CLI：现在可正确解析负数 `--timeZone`（如 `--timeZone -5`）。
+- `okx-cex-bot` skill：新增定投命令索引、写操作确认清单（含 pause / restart）、`add-investment` 写后核验、“写操作失败后不得自行重试，由用户决定”规则、DCA 与定投的路由规则及 `references/recurring-commands.md`。
+
+- **`market_get_trades` / `okx market trades` 分页**：新增 `history` 开关（`--history`），通过 `/api/v5/market/history-trades` 分页获取最近 3 个月的公共成交（每页最多 100 条），支持 `type`（`1` 按 tradeId / `2` 按时间戳）、`after`、`before`。不新增 MCP 工具（仍为 179 个）。不传 `history` 时行为不变（最新成交，默认 20，最多 500）。
+- **UTC+0 K 线周期**：`market_get_candles`（以及 `okx market candles --bar`）支持 `6Hutc`、`12Hutc`、`1Dutc`、`2Dutc`、`3Dutc`、`1Wutc`、`1Mutc`、`3Mutc`。
+- **`market_get_indicator` 参数约定**（CLI 与 MCP，覆盖 39 个指标及别名 `boll`）：不传 `params` 使用该指标默认值（结果带 `appliedParams` / `paramsSource`，CLI 输出 `params: … (default)`）；传了 `params` 必须完整——固定个数的指标必须恰好等于完整个数（`macd` 3 个、`kdj` 3 个、`bb` 2 个、`supertrend` 2 个且顺序为 `[factor, atrPeriod]`、`stoch-rsi` 4 个等），`ma`/`ema`/`rsi`/`wr`/`wma`/`dema`/`tema`/`zlema`/`hma`/`kama` 接受一个或多个周期；数值必须为整数（周期 2–365，`bb` 的 multiplier 与 `supertrend` 的 factor 为 1–9；`alphatrend` / `halftrend` 为任意 int32 整数）。报错信息包含参数签名、默认值和示例。其余已知指标不补默认值、不做个数和范围校验（格式非法的值——非数字、`null`、溢出——仍会被拒绝）；未知指标名仍和以前一样被拒绝。MCP 工具描述中列出了全部默认值。
+- CLI：`--params -9,3,3`（首个值为负数）现在可以正确解析。
+
+### 变更
+
+- **破坏性变更**：`market_get_indicator` / `okx market indicator --params` 校验更严格。非数字（`[20]`、`12,,9`、`abc`）和重复传 `--params` 不再静默回退默认值而是报错；参数约定覆盖的 39 个指标，`params` 个数不完整或多传（如 `macd` 只传 2 个）、数值越界都会被拒绝；表格模式下显式传了 `--params` 但所有周期都无返回值时，改为报错（退出码 1）而不是仅打印提示（`--json` 不变）；已补默认值却无数据时，提示改为“可能是 K 线不够”。不传 `params` 时 CLI 与 MCP 都会补该指标默认值（MCP 之前不发 `paramList`，`ma`/`ema`/`wma` 等会返回空）。CLI 默认值已按后端修正：`supertrend` `3,10`（原 `10,3` 顺序反了）、`stoch-rsi` `14,14,3,3`、`keltner` `20,10,20`、`mvwap` `14,14`、`stoch` `14,3`、`aroon` `25`、`trix` `18`；`ma` `5,20,60`、`ema` `5,20`。
+- 库：`@agent-tradekit/core` 导出的 `DEFAULT_INDICATOR_PARAMS` / `getDefaultIndicatorParams` 名称不变，但多个取值已改变（见上，例如 `ma` `[5,20,60]`、`ema` `[5,20]`、`supertrend` `[3,10]`）；`params` 不是数字数组（字符串、单个数字、含 `null`/`true` 的元素）时现在直接报错，不再被忽略或强制转换。
+- **破坏性变更**：`market_get_trades` 在未设置 `history=true` 时传 `type`/`after`/`before` 会报错（最新成交接口不支持分页）；`history=true` 时 `limit` 超过 100 也会报错。
+- CLI 帮助：`--params` 说明改为逗号分隔的数字（原为 `<json>`）。
+
+- 稳定版发布时，将所有 Skill 包的 `metadata.version` 及锁定的 `@okx_ai/okx-trade-cli` 版本同步至 `1.5.1`。
+
+## [1.5.1-beta.2] - 2026-11-10
+
+Beta 版本：按稳定版同步策略，所有 Skill 的 `metadata.version` 及锁定的 CLI 安装版本保持 `1.5.0`。
+
+### 新增
+
+- **`market_get_trades` / `okx market trades` 分页**：新增 `history` 开关（`--history`），通过 `/api/v5/market/history-trades` 分页获取最近 3 个月的公共成交（每页最多 100 条），支持 `type`（`1` 按 tradeId / `2` 按时间戳）、`after`、`before`。不新增 MCP 工具（仍为 179 个）。不传 `history` 时行为不变（最新成交，默认 20，最多 500）。
+- **UTC+0 K 线周期**：`market_get_candles`（以及 `okx market candles --bar`）支持 `6Hutc`、`12Hutc`、`1Dutc`、`2Dutc`、`3Dutc`、`1Wutc`、`1Mutc`、`3Mutc`。
+- **`market_get_indicator` 参数约定**（CLI 与 MCP，覆盖 39 个指标及别名 `boll`）：不传 `params` 使用该指标默认值（结果带 `appliedParams` / `paramsSource`，CLI 输出 `params: … (default)`）；传了 `params` 必须完整——固定个数的指标必须恰好等于完整个数（`macd` 3 个、`kdj` 3 个、`bb` 2 个、`supertrend` 2 个且顺序为 `[factor, atrPeriod]`、`stoch-rsi` 4 个等），`ma`/`ema`/`rsi`/`wr`/`wma`/`dema`/`tema`/`zlema`/`hma`/`kama` 接受一个或多个周期；数值必须为整数（周期 2–365，`bb` 的 multiplier 与 `supertrend` 的 factor 为 1–9；`alphatrend` / `halftrend` 为任意 int32 整数）。报错信息包含参数签名、默认值和示例。其余已知指标不补默认值、不做个数和范围校验（格式非法的值——非数字、`null`、溢出——仍会被拒绝）；未知指标名仍和以前一样被拒绝。MCP 工具描述中列出了全部默认值。
+- CLI：`--params -9,3,3`（首个值为负数）现在可以正确解析。
+
+### 变更
+
+- **破坏性变更**：`market_get_indicator` / `okx market indicator --params` 校验更严格。非数字（`[20]`、`12,,9`、`abc`）和重复传 `--params` 不再静默回退默认值而是报错；参数约定覆盖的 39 个指标，`params` 个数不完整或多传（如 `macd` 只传 2 个）、数值越界都会被拒绝；表格模式下显式传了 `--params` 但所有周期都无返回值时，改为报错（退出码 1）而不是仅打印提示（`--json` 不变）；已补默认值却无数据时，提示改为“可能是 K 线不够”。不传 `params` 时 CLI 与 MCP 都会补该指标默认值（MCP 之前不发 `paramList`，`ma`/`ema`/`wma` 等会返回空）。CLI 默认值已按后端修正：`supertrend` `3,10`（原 `10,3` 顺序反了）、`stoch-rsi` `14,14,3,3`、`keltner` `20,10,20`、`mvwap` `14,14`、`stoch` `14,3`、`aroon` `25`、`trix` `18`；`ma` `5,20,60`、`ema` `5,20`。
+- 库：`@agent-tradekit/core` 导出的 `DEFAULT_INDICATOR_PARAMS` / `getDefaultIndicatorParams` 名称不变，但多个取值已改变（见上，例如 `ma` `[5,20,60]`、`ema` `[5,20]`、`supertrend` `[3,10]`）；`params` 不是数字数组（字符串、单个数字、含 `null`/`true` 的元素）时现在直接报错，不再被忽略或强制转换。
+- **破坏性变更**：`market_get_trades` 在未设置 `history=true` 时传 `type`/`after`/`before` 会报错（最新成交接口不支持分页）；`history=true` 时 `limit` 超过 100 也会报错。
+- CLI 帮助：`--params` 说明改为逗号分隔的数字（原为 `<json>`）。
+
+## [1.5.1-beta.1] - 2026-11-02
+
+Beta 版本：按稳定版同步策略，所有 Skill 的 `metadata.version` 及锁定的 CLI 安装版本保持 `1.5.0`。
+
+### 新增
+
+- **Recurring Buy（定投）CLI 命令**（`okx bot recurring <sub>`，仅 CLI —— **不提供 MCP 工具**）：`create`、`orders [--history]`、`details`、`sub-orders`、`pause`、`restart`、`stop`、`amend-name`、`amend-price-range`、`amend-amount`、`amend-time`、`add-investment`，由新的仅 CLI 模块 `bot.recurring` 下 12 个 core `recurring_*` 工具规格支撑。该模块刻意不属于 `MODULES`，因此 MCP 工具列表（179 个）与 `--modules` 均不变。`--tdMode` 必填（代码中无默认值，也不按账户校验；skill 按 `acctLv` 引导：1 → `cash`；2 → 询问用户选 `cash`（现货）或 `cross`（真实杠杆）；3 和 4 → 仅 `cross`）；`create` 支持 `--aiBuilderCode`。
+- `@agent-tradekit/core` 新增导出 `CLI_ONLY_MODULE_IDS` / `CliOnlyModuleId`；`ToolSpec.module` 现可为仅 CLI 模块。
+- CLI：现在可正确解析负数 `--timeZone`（如 `--timeZone -5`）。
+- `okx-cex-bot` skill：新增定投命令索引、写操作确认清单（含 pause / restart）、`add-investment` 写后核验、“写操作失败后不得自行重试，由用户决定”规则、DCA 与定投的路由规则及 `references/recurring-commands.md`。
+
+## [1.5.0] - 2026-10-28
+
+### 新增
+
+- **`dca_get_positions` MCP 工具及 `okx bot dca positions` CLI 命令**：DCA 机器人持仓信息（avgPx、upl、liqPx、sz、tpPx、slPx、fee）的专用入口。OKX 没有独立的 DCA 持仓接口，因此该工具与 `dca_get_order_details` 调用同一个 `/api/v5/tradingBot/dca/position-details` 并原样返回；策略级信息（state、pnl、配置）请使用 `dca_get_orders`。
+
+### 变更
+
+- **`dca_get_order_details` 已废弃**（仅描述层面）：描述前缀 `[DEPRECATED] Use dca_get_positions for position info instead.`。行为、参数及 `okx bot dca details` 均保持不变。
+- 稳定版发布时，将所有 Skill 包的 `metadata.version` 及锁定的 `@okx_ai/okx-trade-cli` 版本同步至 `1.5.0`。
+
+## [1.4.9] - 2026-10-19
+
+### 新增
+
+- **`bot.smartportfolio` 模块**（8 个 MCP 工具及对应 CLI 子命令）：覆盖智能组合的完整生命周期，包括创建、查询运行中及历史订单、获取详情、停止、修改再平衡参数、触发即时再平衡、浏览推荐区间及获取区间回测数据。`deltaRatio` 和 `portfolioList` 会进行校验与规范化。该模块不在 `DEFAULT_MODULES` 中，可通过 `bot.all` 或 `all` 加载。
+- **DCA 机器人运营管理工具**：新增调整运行中 DCA 机器人保证金及止盈设置的 MCP 工具和对应 CLI 子命令。
+- **智能组合 CLI builder code 支持**：`okx bot smart-portfolio create` 支持可选的 `--aiBuilderCode`，并将其传递给 `smart_portfolio_create_order`。
+
+### 修复
+
+- 智能组合订单和详情输出改用 `pnlRatio`；订单输出增加 `stgyName`，投资币种字段继续使用 `investmentCcy`。
+- 智能组合 CLI `amend-rebalance` 现要求并传递 `deltaRatio` 和 `interval`。
+- DCA 保证金调整会拒绝非有限数值 `amt`；`dca_update_take_profit` 不再向用户暴露固定的 `algoOrdType` 参数；`spot_dca` 的 `direction` 改为可选，`contract_dca` 仍为必填。
+- DCA 保证金及跟单错误统一使用表驱动的错误翻译函数。
+
+### 变更
+
+- 智能组合运行中和历史订单统一使用 `smart_portfolio_get_orders` 查询；CLI 使用 `orders --history` 查询历史订单。
+- 重构 `okx-cex-bot` Skill，将 Grid Bot、DCA Bot 和工作流说明移入 reference 文件，不改变命令行为。
+- 稳定版发布时，将所有 Skill 包的 `metadata.version` 及锁定的 `@okx_ai/okx-trade-cli` 版本同步至 `1.4.9`。
+
 ## [1.4.8] - 2026-09-23
 
 ### 修复

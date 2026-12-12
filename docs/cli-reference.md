@@ -60,6 +60,7 @@ okx market funding-rate BTC-USDT-SWAP
 okx market funding-rate BTC-USDT-SWAP --history --limit 10
 okx market mark-price --instType SWAP --instId BTC-USDT-SWAP
 okx market trades BTC-USDT --limit 20
+okx market trades BTC-USDT --history --after <tradeId> --limit 100   # page back through the last 3 months
 okx market index-ticker --instId BTC-USD
 okx market price-limit BTC-USDT-SWAP
 okx market open-interest --instType SWAP
@@ -70,7 +71,11 @@ okx market pair-spread BTC-USDT-SWAP ETH-USDT-SWAP --bar 5m --window 4H
 okx market pair-spread BTC-USDT-SWAP ETH-USDT-SWAP --backtest-time 1715000000000 --json
 ```
 
-Supported candle intervals: `1m` `3m` `5m` `15m` `30m` `1H` `2H` `4H` `6H` `12H` `1D` `1W` `1M`
+Supported candle intervals: `1m` `3m` `5m` `15m` `30m` `1H` `2H` `4H` `6H` `12H` `1D` `2D` `3D` `1W` `1M` `3M`
+
+UTC+0 bars supported by `okx market candles` (from 6H up): `6Hutc` `12Hutc` `1Dutc` `2Dutc` `3Dutc` `1Wutc` `1Mutc` `3Mutc`
+
+This full list applies to `candles`.
 
 ---
 
@@ -206,6 +211,17 @@ okx bot grid create --instId BTC-USD-SWAP --algoOrdType contract_grid \
 okx bot grid stop --algoId <algoId> --algoOrdType contract_grid --instId BTC-USDT-SWAP
 okx bot grid stop --algoId <algoId> --algoOrdType contract_grid --instId BTC-USDT-SWAP --stopType 2
 
+# Contract grid positions (liquidation price, margin ratio, unrealized PnL) — contract_grid only
+okx bot grid positions --algoId <algoId> --algoOrdType contract_grid
+
+# Estimate liquidation price before creating a contract grid (full intended config required)
+okx bot grid liquidate-price --instId BTC-USDT-SWAP --sz 100 --lever 3 \
+  --maxPx 100000 --minPx 80000 --gridNum 10 --direction neutral
+
+# Close the remaining position after stopping with --stopType 2 (close mode is required)
+okx bot grid close-position --algoId <algoId> --mktClose                      # market close
+okx bot grid close-position --algoId <algoId> --no-mktClose --sz <size> --px <price> # limit close
+
 # ── Moon Grid (algoOrdType: moon_grid) — list/query only ─────────────────────
 okx bot grid orders --algoOrdType moon_grid
 okx bot grid details --algoOrdType moon_grid --algoId <algoId>
@@ -213,7 +229,8 @@ okx bot grid details --algoOrdType moon_grid --algoId <algoId>
 # ── Contract DCA ──────────────────────────────────────────────────────────────
 okx bot dca orders [--algoId <algoId>] [--instId <instId>]
 okx bot dca orders --history
-okx bot dca details --algoId <algoId>
+okx bot dca positions --algoId <algoId>
+okx bot dca details --algoId <algoId>   # deprecated, use `positions`
 okx bot dca sub-orders --algoId <algoId>
 okx bot dca sub-orders --algoId <algoId> --cycleId <cycleId>
 okx bot dca sub-orders --algoId <algoId> [--cycleId <cycleId>] [--after <id>] [--before <id>] [--limit <n>]
@@ -232,6 +249,43 @@ okx bot dca create \
   --tpPct 0.03 --slPct 0.15 --slMode market
 
 okx bot dca stop --algoId <algoId>
+```
+
+### Smart Portfolio
+
+```bash
+okx bot smart-portfolio orders [--history] [--algoId <id>]
+okx bot smart-portfolio details --algoId <id>
+okx bot smart-portfolio create --stgyName <name> --investmentCcy USDT --initCapital <amt> \
+  --portfolioList '[{"ccy":"BTC","ratio":"0.6"},{"ccy":"ETH","ratio":"0.4"}]' --interval 20 --deltaRatio 0.05
+okx bot smart-portfolio amend-rebalance --algoId <id> --deltaRatio 0.05 --interval 60
+okx bot smart-portfolio instant-rebalance --algoId <id>
+okx bot smart-portfolio manual-pause|manual-resume --algoId <id>
+okx bot smart-portfolio add-investment --algoId <id> --addInvest 100 [--tradeQuoteCcy USDT]
+okx bot smart-portfolio edit-portfolio --algoId <id> --portfolioList '[...complete new target...]' [--addInvest 50 [--tradeQuoteCcy USDT]]
+```
+
+The four operation commands answer with an empty `data` on success, printed as "request accepted" (accepted ≠ funds arrived ≠ trades filled). `bot smart-portfolio` and `bot recurring` reject options an action does not read (`Unknown option`, exit code 1, no request sent); other commands are unchanged.
+
+### Recurring Buy — CLI only, no MCP tools
+
+```bash
+# tdMode is required (no default, always pass it). Accepted values depend on acctLv (see `okx account config`): 1 → cash; 2 → cash or cross (cross opens a real leveraged position); 3 and 4 → cross only
+okx bot recurring create --stgyName "BTC-ETH monthly" \
+  --recurringList '[{"ccy":"BTC","ratio":"0.2"},{"ccy":"ETH","ratio":"0.8"}]' \
+  --period monthly --recurringDay 1 --recurringTime 0 --timeZone 8 \
+  --amt 100 --investmentCcy USDT --tdMode cash
+# Negative time zone: --timeZone=-5
+
+okx bot recurring orders [--history] [--algoId <id>]
+okx bot recurring details --algoId <id>
+okx bot recurring sub-orders --algoId <id>
+okx bot recurring pause|restart|stop --algoId <id>
+okx bot recurring amend-name --algoId <id> --stgyName <name>
+okx bot recurring amend-price-range --algoId <id> --recurringList '[{"ccy":"BTC","minPx":"80000","maxPx":"120000"}]'
+okx bot recurring amend-amount --algoId <id> --amount 20
+okx bot recurring amend-time --algoId <id> --recurringTimeType 1 --period monthly --recurringDay 1 --recurringTime 11 --timeZone 8
+okx bot recurring add-investment --algoId <id> --amount 20
 ```
 
 ---
@@ -378,12 +432,17 @@ okx market funding-rate BTC-USDT-SWAP
 okx market funding-rate BTC-USDT-SWAP --history --limit 10
 okx market mark-price --instType SWAP --instId BTC-USDT-SWAP
 okx market trades BTC-USDT --limit 20
+okx market trades BTC-USDT --history --after <tradeId> --limit 100   # page back through the last 3 months
 okx market index-ticker --instId BTC-USD
 okx market price-limit BTC-USDT-SWAP
 okx market open-interest --instType SWAP
 ```
 
-K线周期：`1m` `3m` `5m` `15m` `30m` `1H` `2H` `4H` `6H` `12H` `1D` `1W` `1M`
+K线周期：`1m` `3m` `5m` `15m` `30m` `1H` `2H` `4H` `6H` `12H` `1D` `2D` `3D` `1W` `1M` `3M`
+
+`okx market candles` 支持的 UTC+0 周期（6H 及以上）：`6Hutc` `12Hutc` `1Dutc` `2Dutc` `3Dutc` `1Wutc` `1Mutc` `3Mutc`
+
+这份完整列表适用于 `candles`。
 
 ---
 
@@ -519,6 +578,17 @@ okx bot grid create --instId BTC-USD-SWAP --algoOrdType contract_grid \
 okx bot grid stop --algoId <algoId> --algoOrdType contract_grid --instId BTC-USDT-SWAP
 okx bot grid stop --algoId <algoId> --algoOrdType contract_grid --instId BTC-USDT-SWAP --stopType 2
 
+# 合约网格持仓（强平价、保证金率、未实现盈亏）— 仅 contract_grid
+okx bot grid positions --algoId <algoId> --algoOrdType contract_grid
+
+# 建仓前估算强平价（需提供完整的目标配置）
+okx bot grid liquidate-price --instId BTC-USDT-SWAP --sz 100 --lever 3 \
+  --maxPx 100000 --minPx 80000 --gridNum 10 --direction neutral
+
+# 以 --stopType 2 停止后，关闭剩余持仓（平仓方式必填）
+okx bot grid close-position --algoId <algoId> --mktClose                      # 市价平仓
+okx bot grid close-position --algoId <algoId> --no-mktClose --sz <size> --px <price> # 限价平仓
+
 # ── 月网格（algoOrdType: moon_grid）— 仅支持查询 ─────────────────────────────
 okx bot grid orders --algoOrdType moon_grid
 okx bot grid details --algoOrdType moon_grid --algoId <algoId>
@@ -526,7 +596,8 @@ okx bot grid details --algoOrdType moon_grid --algoId <algoId>
 # ── 合约 DCA ──────────────────────────────────────────────────────────────────
 okx bot dca orders [--algoId <algoId>] [--instId <instId>]
 okx bot dca orders --history
-okx bot dca details --algoId <algoId>
+okx bot dca positions --algoId <algoId>
+okx bot dca details --algoId <algoId>   # deprecated, use `positions`
 okx bot dca sub-orders --algoId <algoId>
 okx bot dca sub-orders --algoId <algoId> --cycleId <cycleId>
 okx bot dca sub-orders --algoId <algoId> [--cycleId <cycleId>] [--after <id>] [--before <id>] [--limit <n>]
@@ -545,6 +616,43 @@ okx bot dca create \
   --tpPct 0.03 --slPct 0.15 --slMode market
 
 okx bot dca stop --algoId <algoId>
+```
+
+### Smart Portfolio（智能组合）
+
+```bash
+okx bot smart-portfolio orders [--history] [--algoId <id>]
+okx bot smart-portfolio details --algoId <id>
+okx bot smart-portfolio create --stgyName <name> --investmentCcy USDT --initCapital <amt> \
+  --portfolioList '[{"ccy":"BTC","ratio":"0.6"},{"ccy":"ETH","ratio":"0.4"}]' --interval 20 --deltaRatio 0.05
+okx bot smart-portfolio amend-rebalance --algoId <id> --deltaRatio 0.05 --interval 60
+okx bot smart-portfolio instant-rebalance --algoId <id>
+okx bot smart-portfolio manual-pause|manual-resume --algoId <id>
+okx bot smart-portfolio add-investment --algoId <id> --addInvest 100 [--tradeQuoteCcy USDT]
+okx bot smart-portfolio edit-portfolio --algoId <id> --portfolioList '[...完整的新目标...]' [--addInvest 50 [--tradeQuoteCcy USDT]]
+```
+
+四个操作类命令成功时返回空 `data`，显示为 "request accepted"（已受理 ≠ 资金到账 ≠ 已成交）。`bot smart-portfolio` 与 `bot recurring` 会拒绝该子命令不读取的选项（`Unknown option`，退出码 1，不发送请求）；其他命令不受影响。
+
+### Recurring Buy（定投）— 仅 CLI，无 MCP 工具
+
+```bash
+# tdMode 必填（无默认值，必须显式传入）。可接受的值取决于 acctLv（先运行 `okx account config`）：1 → cash；2 → cash 或 cross（cross 会产生真实杠杆）；3 和 4 → 仅 cross
+okx bot recurring create --stgyName "BTC-ETH 每月定投" \
+  --recurringList '[{"ccy":"BTC","ratio":"0.2"},{"ccy":"ETH","ratio":"0.8"}]' \
+  --period monthly --recurringDay 1 --recurringTime 0 --timeZone 8 \
+  --amt 100 --investmentCcy USDT --tdMode cash
+# 负数时区：--timeZone=-5
+
+okx bot recurring orders [--history] [--algoId <id>]
+okx bot recurring details --algoId <id>
+okx bot recurring sub-orders --algoId <id>
+okx bot recurring pause|restart|stop --algoId <id>
+okx bot recurring amend-name --algoId <id> --stgyName <name>
+okx bot recurring amend-price-range --algoId <id> --recurringList '[{"ccy":"BTC","minPx":"80000","maxPx":"120000"}]'
+okx bot recurring amend-amount --algoId <id> --amount 20
+okx bot recurring amend-time --algoId <id> --recurringTimeType 1 --period monthly --recurringDay 1 --recurringTime 11 --timeZone 8
+okx bot recurring add-investment --algoId <id> --amount 20
 ```
 
 ---

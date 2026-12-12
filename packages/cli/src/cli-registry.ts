@@ -75,7 +75,7 @@ export const CLI_REGISTRY: CliRegistry = {
       candles: {
         toolName: "market_get_candles",
         usage: "okx market candles <instId> [--bar <bar>] [--limit <n>]",
-        description: "Get candlestick (OHLCV) data",
+        description: "Get candlestick (OHLCV) data. Default bars follow UTC+8; from 6H up the UTC+0 variants 6Hutc,12Hutc,1Dutc,2Dutc,3Dutc,1Wutc,1Mutc,3Mutc are also accepted",
       },
       instruments: {
         toolName: "market_get_instruments",
@@ -94,8 +94,8 @@ export const CLI_REGISTRY: CliRegistry = {
       },
       trades: {
         toolName: "market_get_trades",
-        usage: "okx market trades <instId> [--limit <n>]",
-        description: "Get recent trades for an instrument",
+        usage: "okx market trades <instId> [--limit <n>] [--history [--type <1|2>] [--after <id|ts>] [--before <id>]]",
+        description: "Get recent trades for an instrument (default 20, max 500). --history pages through the last 3 months (max 100 per page); --type/--after/--before require --history. --type 1=tradeId (default), 2=timestamp; --before is not supported with --type 2",
       },
       "index-ticker": {
         toolName: "market_get_index_ticker",
@@ -159,8 +159,8 @@ export const CLI_REGISTRY: CliRegistry = {
           },
           "<indicator> <instId>": {
             toolName: "market_get_indicator",
-            usage: "okx market indicator <indicator> <instId> [--bar <3m|5m|15m|1H|4H|12Hutc|1Dutc|3Dutc|1Wutc>] [--list] [--limit <1-100>] [--backtest-time <ts>] [--params <json>]",
-            description: "Get indicator values for an instrument (e.g. okx market indicator rsi BTC-USDT-SWAP). Returns latest value by default; use --list + --limit <1-100> for a historical series. NOTE: 1m is not supported for indicators.",
+            usage: "okx market indicator <indicator> <instId> [--bar <3m|5m|15m|1H|4H|12Hutc|1Dutc|3Dutc|1Wutc>] [--list] [--limit <1-100>] [--backtest-time <ts>] [--params <comma-separated numbers, e.g. 12,26,9>]",
+            description: "Get indicator values for an instrument (e.g. okx market indicator rsi BTC-USDT-SWAP). Returns latest value by default; use --list + --limit <1-100> for a historical series. NOTE: 1m is not supported for indicators. Omit --params to use the indicator default (shown as `params: ... (default)`); if given, --params must be complete integers, comma-separated and written once (e.g. macd --params 12,26,9; supertrend is factor,atrPeriod = 3,10; ma/ema/rsi accept one or more periods) — too few or too many values is an error. Defaults and params per indicator: see the okx-cex-market skill.",
           },
         },
       },
@@ -769,7 +769,7 @@ export const CLI_REGISTRY: CliRegistry = {
 
   // ── bot ────────────────────────────────────────────────────────────────────
   bot: {
-    description: "Trading bot strategies (grid, dca)",
+    description: "Trading bot strategies (grid, dca, smart-portfolio, recurring)",
     subgroups: {
       grid: {
         description: "Grid trading bot - create, monitor, and stop grid orders",
@@ -821,8 +821,138 @@ export const CLI_REGISTRY: CliRegistry = {
           },
         },
       },
+      recurring: {
+        description: "Recurring Buy bot - periodically buy a basket of coins with a fixed amount (CLI only)",
+        commands: {
+          create: {
+            toolName: "recurring_create_order",
+            usage: "okx bot recurring create --stgyName <name> --recurringList '<json>' --period <monthly|weekly|daily|hourly>\n                         [--recurringDay <1-28|1-7>] [--recurringHour <1|4|8|12>] --recurringTime <0-23> --timeZone <-12..14>\n                         --amt <amount> --investmentCcy <USDT|USDC> --tdMode <cash|cross>\n                         [--source <1,2,3>] [--recurringTimeType <1|2>] [--tradeQuoteCcy <ccy>] [--algoClOrdId <id>]\n                         [--aiBuilderCode <code>]\n                         recurringList: JSON array [{\"ccy\":\"BTC\",\"ratio\":\"0.2\"},{\"ccy\":\"ETH\",\"ratio\":\"0.8\",\"minPx\":\"1000\",\"maxPx\":\"\"}]\n                         tdMode: required, no default; accepted values depend on acctLv: 1 cash, 2 cash or cross (cross = real leverage), 3 and 4 cross only; see `okx account config`\n                         negative zone: use --timeZone=-5\n                         not idempotent: on an uncertain result do not retry on your own; check `okx bot recurring orders` first",
+            description: "Create a Recurring Buy strategy",
+          },
+          orders: {
+            toolName: "recurring_get_orders",
+            usage: "okx bot recurring orders [--history] [--algoId <id>] [--after <id>] [--before <id>] [--limit <n>]",
+            description: "List Recurring Buy strategies (default: running/paused; --history for stopped)",
+          },
+          details: {
+            toolName: "recurring_get_order_details",
+            usage: "okx bot recurring details --algoId <id>",
+            description: "Get Recurring Buy strategy details with per-coin holdings and PnL",
+          },
+          "sub-orders": {
+            toolName: "recurring_get_sub_orders",
+            usage: "okx bot recurring sub-orders --algoId <id> [--ordId <id>] [--after <id>] [--before <id>] [--limit <n>]",
+            description: "List buy orders executed by a Recurring Buy strategy",
+          },
+          pause: {
+            toolName: "recurring_pause",
+            usage: "okx bot recurring pause --algoId <id>",
+            description: "Pause a Recurring Buy strategy",
+          },
+          restart: {
+            toolName: "recurring_restart",
+            usage: "okx bot recurring restart --algoId <id>",
+            description: "Restart a paused Recurring Buy strategy",
+          },
+          stop: {
+            toolName: "recurring_stop_order",
+            usage: "okx bot recurring stop --algoId <id>",
+            description: "Stop a Recurring Buy strategy",
+          },
+          "amend-name": {
+            toolName: "recurring_amend_name",
+            usage: "okx bot recurring amend-name --algoId <id> --stgyName <name>",
+            description: "Rename a Recurring Buy strategy (max 40 characters)",
+          },
+          "amend-price-range": {
+            toolName: "recurring_amend_price_range",
+            usage: "okx bot recurring amend-price-range --algoId <id> --recurringList '<json>'\n                         recurringList: JSON array [{\"ccy\":\"BTC\",\"minPx\":\"80000\",\"maxPx\":\"120000\"}]; \"\" = no limit",
+            description: "Amend the per-coin buy price range of a Recurring Buy strategy",
+          },
+          "amend-amount": {
+            toolName: "recurring_amend_amount",
+            usage: "okx bot recurring amend-amount --algoId <id> --amount <amount>   (--amt is accepted as an alias)",
+            description: "Amend the amount invested per cycle",
+          },
+          "amend-time": {
+            toolName: "recurring_amend_time",
+            usage: "okx bot recurring amend-time --algoId <id> --recurringTimeType <1|2> --period <monthly|weekly|daily|hourly> --timeZone <-12..14>\n                         [--recurringDay <1-28|1-7>] [--recurringHour <1|4|8|12>] [--recurringTime <0-23>]\n                         type 1 = custom time (needs --recurringTime, plus --recurringDay for monthly/weekly); type 2 = trigger NOW (buys immediately, every call buys again; do not retry on your own)\n                         negative zone: use --timeZone=-5",
+            description: "Amend the schedule of a Recurring Buy strategy",
+          },
+          "add-investment": {
+            toolName: "recurring_add_investment",
+            usage: "okx bot recurring add-investment --algoId <id> --amount <amount>   (--amt is accepted as an alias)\n                         buys right away and is not idempotent: on an uncertain result do not retry on your own; check `sub-orders` first",
+            description: "Add an extra one-off investment to a Recurring Buy strategy",
+          },
+        },
+      },
+      "smart-portfolio": {
+        description: "Smart Portfolio bot - auto-rebalancing multi-asset portfolio strategy",
+        commands: {
+          orders: {
+            toolName: "smart_portfolio_get_orders",
+            usage: "okx bot smart-portfolio orders [--history] [--algoId <id>] [--instId <pair>] [--state <stopped>] [--instType <SPOT>] [--after <id>] [--before <id>] [--limit <n>]",
+            description: "List Smart Portfolio bots (default: running; --history for stopped)",
+          },
+          details: {
+            toolName: "smart_portfolio_get_order_details",
+            usage: "okx bot smart-portfolio details --algoId <id>",
+            description: "Get Smart Portfolio bot details",
+          },
+          create: {
+            toolName: "smart_portfolio_create_order",
+            usage: "okx bot smart-portfolio create --stgyName <name> --investmentCcy <USDT|USDC|USD> --initCapital <amount>\n                         --portfolioList '<json>' --interval <minutes> --deltaRatio <n>\n                         [--tradeQuoteCcy <ccy>] [--investType <simple|complex>] [--algoClOrdId <id>]\n                         [--aiBuilderCode <code>]\n                         portfolioList: JSON array [{\"ccy\":\"BTC\",\"ratio\":\"0.6\"},{\"ccy\":\"ETH\",\"ratio\":\"0.4\"}]\n                         ratios must sum to exactly 1; 2–10 unique CCYs",
+            description: "Create a Smart Portfolio bot",
+          },
+          stop: {
+            toolName: "smart_portfolio_stop_order",
+            usage: "okx bot smart-portfolio stop --algoId <id> --stopType <1|2>\n                 1=stop and sell all assets; 2=stop but keep assets",
+            description: "Stop a running Smart Portfolio bot",
+          },
+          "amend-rebalance": {
+            toolName: "smart_portfolio_amend_rebalance",
+            usage: "okx bot smart-portfolio amend-rebalance --algoId <id> --deltaRatio <n> --interval <minutes>\n                         Both --deltaRatio and --interval are required",
+            description: "Amend rebalance parameters of a running Smart Portfolio bot",
+          },
+          "instant-rebalance": {
+            toolName: "smart_portfolio_instant_rebalance",
+            usage: "okx bot smart-portfolio instant-rebalance --algoId <id>",
+            description: "Trigger an immediate rebalance for a Smart Portfolio bot",
+          },
+          "manual-pause": {
+            toolName: "smart_portfolio_manual_pause",
+            usage: "okx bot smart-portfolio manual-pause --algoId <id>\n                         pauses automatic rebalancing only; the bot keeps running and no asset is sold",
+            description: "Pause automatic rebalancing of a running Smart Portfolio bot",
+          },
+          "manual-resume": {
+            toolName: "smart_portfolio_manual_resume",
+            usage: "okx bot smart-portfolio manual-resume --algoId <id>\n                         lifts the manual pause and triggers a rebalance check (a check does not guarantee a trade)",
+            description: "Resume a manually paused Smart Portfolio bot",
+          },
+          "add-investment": {
+            toolName: "smart_portfolio_add_investment",
+            usage: "okx bot smart-portfolio add-investment --algoId <id> --addInvest <amount> [--tradeQuoteCcy <ccy>]\n                         moves real funds; accepted != arrived. Omit --tradeQuoteCcy to use the bot's own settlement currency\n                         not idempotent: on an uncertain result do not retry on your own; check `details` first",
+            description: "Add funds to a running Smart Portfolio bot (target coins and weights unchanged)",
+          },
+          "edit-portfolio": {
+            toolName: "smart_portfolio_edit_portfolio",
+            usage: "okx bot smart-portfolio edit-portfolio --algoId <id> --portfolioList '<json>' [--addInvest <amount>] [--tradeQuoteCcy <ccy>]\n                         portfolioList: the COMPLETE new target, JSON array [{\"ccy\":\"BTC\",\"ratio\":\"0.6\"},{\"ccy\":\"ETH\",\"ratio\":\"0.4\"}]\n                         2–10 unique CCYs, ratios must sum to exactly 1; takes effect at once and triggers a rebalance\n                         optional top-up may fail after the edit took effect (no rollback)\n                         not idempotent: on an uncertain result do not retry on your own; check `details` first",
+            description: "Replace the target coins and weights of a running Smart Portfolio bot (optionally with a top-up)",
+          },
+          "recommend-zones": {
+            toolName: "smart_portfolio_get_recommend_zones",
+            usage: "okx bot smart-portfolio recommend-zones [--recommendId <id>] [--assetType <Crypto|TradeFi>]",
+            description: "Browse OKX-recommended Smart Portfolio configurations",
+          },
+          "zones-backtest": {
+            toolName: "smart_portfolio_get_zones_backtest",
+            usage: "okx bot smart-portfolio zones-backtest --recommendId <id> [--period <24H|7D|1M|3M|6M|1Y|2Y>]",
+            description: "Get historical backtest results for a recommended zone",
+          },
+        },
+      },
       dca: {
-        description: "DCA (Martingale) bot - spot or contract recurring buys",
+        description: "DCA (Martingale) bot with safety orders - spot or contract",
         commands: {
           orders: {
             toolName: "dca_get_orders",
@@ -832,7 +962,12 @@ export const CLI_REGISTRY: CliRegistry = {
           details: {
             toolName: "dca_get_order_details",
             usage: "okx bot dca details --algoOrdType <spot_dca|contract_dca> --algoId <id>",
-            description: "Get DCA bot details (spot or contract)",
+            description: "Get DCA bot details (spot or contract) - deprecated, use `positions`",
+          },
+          positions: {
+            toolName: "dca_get_positions",
+            usage: "okx bot dca positions --algoOrdType <spot_dca|contract_dca> --algoId <id>",
+            description: "Get DCA bot position info (avgPx, upl, liqPx, ...)",
           },
           "sub-orders": {
             toolName: "dca_get_sub_orders",
@@ -841,13 +976,28 @@ export const CLI_REGISTRY: CliRegistry = {
           },
           create: {
             toolName: "dca_create_order",
-            usage: "okx bot dca create --algoOrdType <spot_dca|contract_dca> --instId <id> --direction <long|short>\n                 --initOrdAmt <n> --maxSafetyOrds <n> --tpPct <n>\n                 [--lever <n>] [--safetyOrdAmt <n>] [--pxSteps <n>] [--pxStepsMult <n>] [--volMult <n>]\n                 [--slPct <n>] [--slMode <limit|market>] [--allowReinvest <true|false>]\n                 [--triggerStrategy <instant|price|rsi>] [--triggerPx <price>]\n                 [--triggerCond <cross_up|cross_down>] [--thold <n>] [--timeframe <tf>] [--timePeriod <n>]\n                 [--algoClOrdId <id>] [--reserveFunds <true|false>] [--tradeQuoteCcy <ccy>]\n                 Note: --lever required for contract_dca; safetyOrdAmt, pxSteps, pxStepsMult, volMult required when maxSafetyOrds > 0\n                 triggerStrategy: contract_dca supports instant|price|rsi; spot_dca supports instant|rsi\n                 [--aiBuilderCode <code>]",
+            usage: "okx bot dca create --algoOrdType <spot_dca|contract_dca> --instId <id>\n                 --initOrdAmt <n> --maxSafetyOrds <n> --tpPct <n>\n                 [--direction <long|short>] [--lever <n>] [--safetyOrdAmt <n>] [--pxSteps <n>] [--pxStepsMult <n>] [--volMult <n>]\n                 [--slPct <n>] [--slMode <limit|market>] [--allowReinvest <true|false>]\n                 [--triggerStrategy <instant|price|rsi>] [--triggerPx <price>]\n                 [--triggerCond <cross_up|cross_down>] [--thold <n>] [--timeframe <tf>] [--timePeriod <n>]\n                 [--algoClOrdId <id>] [--reserveFunds <true|false>] [--tradeQuoteCcy <ccy>]\n                 Note: --lever required for contract_dca; --direction required for contract_dca (default: long for spot_dca)\n                 safetyOrdAmt, pxSteps, pxStepsMult, volMult required when maxSafetyOrds > 0\n                 triggerStrategy: contract_dca supports instant|price|rsi; spot_dca supports instant|rsi\n                 [--aiBuilderCode <code>]",
             description: "Create a DCA (Martingale) bot (spot or contract)",
           },
           stop: {
             toolName: "dca_stop_order",
             usage: "okx bot dca stop --algoOrdType <spot_dca|contract_dca> --algoId <id> [--stopType <1|2>]\n                 Note: --stopType required for spot_dca (1=sell all, 2=keep tokens)",
             description: "Stop a DCA bot (spot or contract)",
+          },
+          "add-margin": {
+            toolName: "dca_add_margin",
+            usage: "okx bot dca add-margin --algoId <id> --amt <amount>",
+            description: "Add margin to a running contract DCA bot",
+          },
+          "reduce-margin": {
+            toolName: "dca_reduce_margin",
+            usage: "okx bot dca reduce-margin --algoId <id> --amt <amount>",
+            description: "Reduce margin on a running contract DCA bot",
+          },
+          "update-tp": {
+            toolName: "dca_update_take_profit",
+            usage: "okx bot dca update-tp --algoId <id> --tpPrice <price>",
+            description: "Update take-profit price on a running contract DCA bot",
           },
         },
       },

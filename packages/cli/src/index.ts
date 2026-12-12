@@ -190,8 +190,38 @@ import {
   cmdDcaStop,
   cmdDcaOrders,
   cmdDcaDetails,
+  cmdDcaPositions,
   cmdDcaSubOrders,
+  cmdDcaAddMargin,
+  cmdDcaReduceMargin,
+  cmdDcaUpdateTakeProfit,
+  cmdSmartPortfolioCreate,
+  cmdSmartPortfolioOrders,
+  cmdSmartPortfolioDetails,
+  cmdSmartPortfolioStop,
+  cmdSmartPortfolioAmendRebalance,
+  cmdSmartPortfolioInstantRebalance,
+  cmdSmartPortfolioManualPause,
+  cmdSmartPortfolioManualResume,
+  cmdSmartPortfolioAddInvestment,
+  cmdSmartPortfolioEditPortfolio,
+  cmdSmartPortfolioRecommendZones,
+  cmdSmartPortfolioZonesBacktest,
 } from "./commands/bot.js";
+import {
+  cmdRecurringCreate,
+  cmdRecurringOrders,
+  cmdRecurringDetails,
+  cmdRecurringSubOrders,
+  cmdRecurringPause,
+  cmdRecurringRestart,
+  cmdRecurringStop,
+  cmdRecurringAmendName,
+  cmdRecurringAmendPriceRange,
+  cmdRecurringAmendAmount,
+  cmdRecurringAmendTime,
+  cmdRecurringAddInvestment,
+} from "./commands/bot-recurring.js";
 import {
   cmdOnchainEarnOffers,
   cmdOnchainEarnPurchase,
@@ -411,7 +441,7 @@ export function handleMarketDataCommand(
   if (action === "funding-rate")
     return cmdMarketFundingRate(run, rest[0], { history: v.history ?? false, limit, json, demo: v.demo });
   if (action === "trades")
-    return cmdMarketTrades(run, rest[0], { limit, json, demo: v.demo });
+    return cmdMarketTrades(run, rest[0], { limit, history: v.history ?? false, type: v.type, after: v.after, before: v.before, json, demo: v.demo });
   if (action === "index-candles")
     return cmdMarketIndexCandles(run, rest[0], { bar: v.bar, limit, history: v.history ?? false, json, demo: v.demo });
 }
@@ -1335,6 +1365,8 @@ export function handleBotDcaCommand(
     return cmdDcaOrders(run, { algoOrdType, algoId: v.algoId, instId: v.instId, history: v.history ?? false, json });
   if (subAction === "details")
     return cmdDcaDetails(run, { algoId: v.algoId!, algoOrdType, json });
+  if (subAction === "positions")
+    return cmdDcaPositions(run, { algoId: v.algoId!, algoOrdType, json });
   if (subAction === "sub-orders")
     return cmdDcaSubOrders(run, { algoId: v.algoId!, algoOrdType, cycleId: v.cycleId, after: v.after, before: v.before, limit: v.limit !== undefined ? Number(v.limit) : undefined, json });
   if (subAction === "create")
@@ -1367,7 +1399,79 @@ export function handleBotDcaCommand(
     });
   if (subAction === "stop")
     return cmdDcaStop(run, { algoId: v.algoId!, algoOrdType, stopType: v.stopType, json });
-  unknownSubcommand("bot dca", subAction, ["orders", "details", "sub-orders", "create", "stop"]);
+  if (subAction === "add-margin")
+    return cmdDcaAddMargin(run, { algoId: v.algoId!, amt: v.amt!, json });
+  if (subAction === "reduce-margin")
+    return cmdDcaReduceMargin(run, { algoId: v.algoId!, amt: v.amt!, json });
+  if (subAction === "update-tp")
+    return cmdDcaUpdateTakeProfit(run, { algoId: v.algoId!, tpPrice: v.tpPrice!, json });
+  unknownSubcommand("bot dca", subAction, ["orders", "details", "positions", "sub-orders", "create", "stop", "add-margin", "reduce-margin", "update-tp"]);
+}
+
+export function handleBotSmartPortfolioCommand(
+  run: ToolRunner,
+  subAction: string,
+  v: CliValues,
+  json: boolean,
+): Promise<void> | void {
+  if (subAction === "orders")
+    return cmdSmartPortfolioOrders(run, { history: !!v.history, algoId: v.algoId, instId: v.instId, state: v.state, instType: v.instType, after: v.after, before: v.before, limit: v.limit, json });
+  if (subAction === "details")
+    return cmdSmartPortfolioDetails(run, { algoId: v.algoId!, json });
+  if (subAction === "create")
+    return cmdSmartPortfolioCreate(run, { stgyName: v.stgyName!, investmentCcy: v.investmentCcy!, initCapital: v.initCapital!, portfolioList: v.portfolioList!, interval: v.interval!, deltaRatio: v.deltaRatio!, tradeQuoteCcy: v.tradeQuoteCcy, investType: v.investType, algoClOrdId: v.algoClOrdId, aiBuilderCode: v.aiBuilderCode, json });
+  if (subAction === "stop")
+    return cmdSmartPortfolioStop(run, { algoId: v.algoId!, stopType: v.stopType!, json });
+  if (subAction === "amend-rebalance")
+    return cmdSmartPortfolioAmendRebalance(run, { algoId: v.algoId!, deltaRatio: v.deltaRatio!, interval: v.interval!, json });
+  if (subAction === "instant-rebalance")
+    return cmdSmartPortfolioInstantRebalance(run, { algoId: v.algoId!, json });
+  if (subAction === "manual-pause")
+    return cmdSmartPortfolioManualPause(run, { algoId: v.algoId!, json });
+  if (subAction === "manual-resume")
+    return cmdSmartPortfolioManualResume(run, { algoId: v.algoId!, json });
+  if (subAction === "add-investment")
+    return cmdSmartPortfolioAddInvestment(run, { algoId: v.algoId!, addInvest: v.addInvest!, tradeQuoteCcy: v.tradeQuoteCcy, json });
+  if (subAction === "edit-portfolio")
+    return cmdSmartPortfolioEditPortfolio(run, { algoId: v.algoId!, portfolioList: v.portfolioList!, addInvest: v.addInvest, tradeQuoteCcy: v.tradeQuoteCcy, json });
+  if (subAction === "recommend-zones")
+    return cmdSmartPortfolioRecommendZones(run, { recommendId: v.recommendId, assetType: v.assetType, json });
+  if (subAction === "zones-backtest")
+    return cmdSmartPortfolioZonesBacktest(run, { recommendId: v.recommendId!, period: v.period, json });
+  unknownSubcommand("bot smart-portfolio", subAction, ["orders", "details", "create", "stop", "amend-rebalance", "instant-rebalance", "manual-pause", "manual-resume", "add-investment", "edit-portfolio", "recommend-zones", "zones-backtest"]);
+}
+
+export function handleBotRecurringCommand(
+  run: ToolRunner,
+  subAction: string,
+  v: CliValues,
+  json: boolean,
+): Promise<void> | void {
+  if (subAction === "create")
+    return cmdRecurringCreate(run, { stgyName: v.stgyName!, recurringList: v.recurringList!, period: v.period!, recurringDay: v.recurringDay, recurringHour: v.recurringHour, recurringTime: v.recurringTime!, timeZone: v.timeZone!, amt: v.amt!, investmentCcy: v.investmentCcy!, tdMode: v.tdMode, algoClOrdId: v.algoClOrdId, tradeQuoteCcy: v.tradeQuoteCcy, source: v.source, recurringTimeType: v.recurringTimeType, aiBuilderCode: v.aiBuilderCode, json });
+  if (subAction === "orders")
+    return cmdRecurringOrders(run, { history: !!v.history, algoId: v.algoId, after: v.after, before: v.before, limit: v.limit, json });
+  if (subAction === "details")
+    return cmdRecurringDetails(run, { algoId: v.algoId!, json });
+  if (subAction === "sub-orders")
+    return cmdRecurringSubOrders(run, { algoId: v.algoId!, ordId: v.ordId, after: v.after, before: v.before, limit: v.limit, json });
+  if (subAction === "pause")
+    return cmdRecurringPause(run, { algoId: v.algoId!, json });
+  if (subAction === "restart")
+    return cmdRecurringRestart(run, { algoId: v.algoId!, json });
+  if (subAction === "stop")
+    return cmdRecurringStop(run, { algoId: v.algoId!, json });
+  if (subAction === "amend-name")
+    return cmdRecurringAmendName(run, { algoId: v.algoId!, stgyName: v.stgyName!, json });
+  if (subAction === "amend-price-range")
+    return cmdRecurringAmendPriceRange(run, { algoId: v.algoId!, recurringList: v.recurringList!, json });
+  if (subAction === "amend-amount")
+    return cmdRecurringAmendAmount(run, { algoId: v.algoId!, amount: (v.amount ?? v.amt)!, json });
+  if (subAction === "amend-time")
+    return cmdRecurringAmendTime(run, { algoId: v.algoId!, recurringTimeType: v.recurringTimeType!, period: v.period!, timeZone: v.timeZone!, recurringDay: v.recurringDay, recurringHour: v.recurringHour, recurringTime: v.recurringTime, json });
+  if (subAction === "add-investment")
+    return cmdRecurringAddInvestment(run, { algoId: v.algoId!, amount: (v.amount ?? v.amt)!, json });
+  unknownSubcommand("bot recurring", subAction, ["create", "orders", "details", "sub-orders", "pause", "restart", "stop", "amend-name", "amend-price-range", "amend-amount", "amend-time", "add-investment"]);
 }
 
 export function handleBotCommand(
@@ -1379,7 +1483,9 @@ export function handleBotCommand(
 ): Promise<void> | void {
   if (action === "grid") return handleBotGridCommand(run, v, rest, json);
   if (action === "dca") return handleBotDcaCommand(run, rest[0], v, json);
-  unknownSubcommand("bot", action, ["grid", "dca"]);
+  if (action === "smart-portfolio") return handleBotSmartPortfolioCommand(run, rest[0], v, json);
+  if (action === "recurring") return handleBotRecurringCommand(run, rest[0], v, json);
+  unknownSubcommand("bot", action, ["grid", "dca", "smart-portfolio", "recurring"]);
 }
 
 export function handleEarnCommand(
